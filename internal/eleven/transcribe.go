@@ -88,16 +88,20 @@ func (c *Client) Transcribe(ctx context.Context, r STTRequest, cacheable bool) (
 		Words       json.RawMessage `json:"words"`
 	}
 	if err := json.Unmarshal(resp.Body, &probe); err != nil {
+		c.Drop(resp)
 		return nil, nil, fmt.Errorf("speech-to-text: unexpected response: %w", err)
 	}
 	if len(probe.Transcripts) > 0 {
+		c.Drop(resp)
 		return nil, nil, errors.New("speech-to-text returned a multichannel response, which is not supported")
 	}
 	if len(probe.Words) == 0 {
+		c.Drop(resp)
 		return nil, nil, errors.New("speech-to-text returned no transcript (asynchronous/webhook response?)")
 	}
 	var out STTResult
 	if err := json.Unmarshal(resp.Body, &out); err != nil {
+		c.Drop(resp)
 		return nil, nil, fmt.Errorf("speech-to-text: %w", err)
 	}
 	return &out, resp, nil
@@ -128,6 +132,7 @@ func (c *Client) Align(ctx context.Context, file, text string, cacheable bool) (
 	}
 	var out AlignResult
 	if err := json.Unmarshal(resp.Body, &out); err != nil {
+		c.Drop(resp)
 		return nil, nil, fmt.Errorf("forced-alignment: unexpected response: %w", err)
 	}
 	return &out, resp, nil

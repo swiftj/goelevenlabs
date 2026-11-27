@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+	"github.com/swiftj/goelevenlabs/internal/config"
 	"github.com/swiftj/goelevenlabs/internal/eleven"
 )
 
@@ -123,7 +124,7 @@ func (a *App) addMusicTools(s *mcp.Server) {
 	}
 	addTool(s, &mcp.Tool{Name: "separate_stems", Description: "Split a local song into stems (six: vocals, drums, bass, guitar, piano, other; or two) saved as separate files in one folder. Billed: the first call without confirm:true only returns what would be sent."},
 		func(ctx context.Context, _ *mcp.CallToolRequest, in stemsIn) (*mcp.CallToolResult, *StemsOut, error) {
-			abs, size, err := eleven.CheckUpload(in.File, eleven.MaxStemUploadBytes, eleven.StemAudioExts...)
+			abs, size, err := eleven.CheckUpload(config.ExpandHome(in.File), eleven.MaxStemUploadBytes, eleven.StemAudioExts...)
 			if err != nil {
 				return nil, nil, err
 			}
@@ -138,18 +139,22 @@ func (a *App) addMusicTools(s *mcp.Server) {
 				return nil, nil, fmt.Errorf("format %q is not an ElevenLabs output_format (e.g. mp3_44100_128, pcm_44100)", in.Format)
 			}
 			variation := def(v, "six_stems_v1")
-			name := nameOr(in.Name, musicFileStem(abs)+"_"+eleven.UploadDigest(abs)+"_"+strings.TrimSuffix(variation, "_stems_v1"))
-			dir := filepath.Join(a.musicSubdir(in.OutputDir, "stems"), name)
+			stemName := func(digest string) string {
+				return nameOr(in.Name, musicFileStem(abs)+digest+"_"+strings.TrimSuffix(variation, "_stems_v1"))
+			}
+			dir := filepath.Join(a.musicSubdir(in.OutputDir, "stems"), stemName(""))
 			if !in.Confirm {
 				return nil, &StemsOut{Status: "not_sent", Dir: dir, Note: fmt.Sprintf("Stem separation uses credits. Would send %s (%.1f MB), stems=%s, format=%s. Call again with confirm:true.",
 					filepath.Base(abs), float64(size)/1e6, variation, def(in.Format, eleven.DefaultFormat))}, nil
 			}
+			dir = filepath.Join(a.musicSubdir(in.OutputDir, "stems"), stemName("_"+eleven.UploadDigest(abs)))
 			res, err := a.Client.SeparateStems(ctx, eleven.StemRequest{File: abs, Variation: v, OutputFormat: in.Format, SignWithC2PA: in.SignC2PA}, !in.Fresh)
 			if err != nil {
 				return nil, nil, err
 			}
 			files, err := eleven.ExtractZip(res.Body, dir, 0)
 			if err != nil {
+				a.Client.Drop(res)
 				return nil, nil, err
 			}
 			return nil, &StemsOut{Status: "done", Dir: dir, Stems: musicFileList(files), Cached: res.Cached}, nil
@@ -173,6 +178,9 @@ func (a *App) addMusicTools(s *mcp.Server) {
 	addTool(s, &mcp.Tool{Name: "score_video", Description: "Compose background music that fits a local video (optionally with SFX cues) and save it as MP3. Billed: the first call without confirm:true only returns what would be sent."},
 		func(ctx context.Context, _ *mcp.CallToolRequest, in scoreIn) (*mcp.CallToolResult, *ScoreOut, error) {
 			videos := append([]string{in.Video}, in.MoreVideos...)
+			for i, v := range videos {
+				videos[i] = config.ExpandHome(v)
+			}
 			total, err := eleven.CheckVideos(videos)
 			if err != nil {
 				return nil, nil, err
@@ -204,7 +212,7 @@ func (a *App) addMusicTools(s *mcp.Server) {
 				}
 				return nil, &ScoreOut{Status: "not_sent", Note: "Video-to-music uses credits. Would send " + strings.Join(parts, ", ") + ". Call again with confirm:true."}, nil
 			}
-			abs, _ := filepath.Abs(in.Video)
+			abs, _ := filepath.Abs(config.ExpandHome(in.Video))
 			req := eleven.VideoMusicRequest{Videos: videos, Description: in.Description, Tags: in.Tags, ModelID: in.Model,
 				AddSFX: in.AddSFX, SeparateTracks: in.SeparateTracks, UseAudioAsReference: in.UseVideoAudio, SignWithC2PA: in.SignC2PA}
 			res, err := a.Client.VideoToMusic(ctx, req, !in.Fresh)
@@ -215,12 +223,16 @@ func (a *App) addMusicTools(s *mcp.Server) {
 			kind := eleven.SniffKind(res.Body)
 			switch kind {
 			case "mp3":
-				f := a.writeRaw(res, in.OutputDir, name)
+				f, err := a.writeRaw(res, in.OutputDir, name)
+				if err != nil {
+					return nil, nil, err
+				}
 				return nil, &ScoreOut{Status: "done", File: f.File, Kind: kind, Seconds: f.Seconds, Cached: f.Cached}, nil
 			case "zip":
 				dir := filepath.Join(a.dir(in.OutputDir), name)
 				files, err := eleven.ExtractZip(res.Body, dir, 0)
 				if err != nil {
+					a.Client.Drop(res)
 					return nil, nil, err
 				}
 				return nil, &ScoreOut{Status: "done", File: dir, Files: musicFileList(files), Kind: kind, Cached: res.Cached}, nil

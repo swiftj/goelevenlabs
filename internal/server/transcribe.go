@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -234,6 +235,50 @@ func (a *App) trPath(outDir, name, ext string) string {
 	return filepath.Join(d, name+ext)
 }
 
+// trUnknownLongBytes: when a file's duration can't be read from its headers (m4a, flac, video…),
+// files bigger than this count as long. ~20 MB is about 20 minutes of 128 kbps audio.
+const trUnknownLongBytes = 20 << 20
+
+// trIsLong reports whether a recording needs confirm:true before a billed upload.
+func trIsLong(abs string, size int64) (bool, string, float64) {
+	desc := fmt.Sprintf("%.0f MB", float64(size)/1e6)
+	if size > trConfirmBytes {
+		return true, desc, 0 // big enough to gate without scanning the whole file for its duration
+	}
+	secs, known := audioSeconds(abs)
+	if !known {
+		secs = trWAVSeconds(abs)
+		known = secs > 0
+	}
+	long := secs > trConfirmSecs || (!known && size > trUnknownLongBytes)
+	if secs > 0 {
+		desc += ", " + trClock(secs)
+	}
+	return long, desc, secs
+}
+
+// trFreeName returns name, or name_HHMMSS(_n) when any of its output files already exists,
+// so a transcript never overwrites an existing file.
+func (a *App) trFreeName(outDir, name string, exts ...string) string {
+	taken := func(n string) bool {
+		for _, e := range exts {
+			if _, err := os.Stat(a.trPath(outDir, n, e)); err == nil {
+				return true
+			}
+		}
+		return false
+	}
+	if !taken(name) {
+		return name
+	}
+	base := name + "_" + time.Now().Format("150405")
+	n := base
+	for i := 2; taken(n); i++ {
+		n = fmt.Sprintf("%s_%d", base, i)
+	}
+	return n
+}
+
 func trBase(p string) string {
 	return strings.TrimSuffix(filepath.Base(p), filepath.Ext(p))
 }
@@ -277,12 +322,7 @@ func (a *App) transcribe(ctx context.Context, in transcribeIn) (*transcribeOut, 
 		return nil, err
 	}
 	if !in.Confirm {
-		secs := trWAVSeconds(abs)
-		if size > trConfirmBytes || secs > trConfirmSecs {
-			desc := fmt.Sprintf("%.0f MB", float64(size)/1e6)
-			if secs > 0 {
-				desc += ", " + trClock(secs)
-			}
+		if long, desc, secs := trIsLong(abs, size); long {
 			return &transcribeOut{Status: "not_sent", Seconds: r2(secs),
 				Note: "Long recording (" + desc + "): transcription uses credits. Call again with confirm:true to transcribe."}, nil
 		}
@@ -292,7 +332,7 @@ func (a *App) transcribe(ctx context.Context, in transcribeIn) (*transcribeOut, 
 		return nil, err
 	}
 
-	name := nameOr(in.Filename, trBase(abs))
+	name := a.trFreeName(in.OutputDir, nameOr(in.Filename, trBase(abs)), ".md", ".srt", ".json")
 	out := &transcribeOut{Status: "done", Language: res.LanguageCode, Cached: raw.Cached, Preview: trPreview(res.Text)}
 	words, timed := trSTTWords(res, in.Diarize)
 	if res.AudioDurationSecs != nil {
@@ -345,6 +385,7 @@ type alignIn struct {
 	KeepJSON  bool   `json:"keep_json,omitempty" jsonschema:"also save word timings as .json"`
 	Filename  string `json:"filename,omitempty"`
 	OutputDir string `json:"output_dir,omitempty"`
+	Confirm   bool   `json:"confirm,omitempty" jsonschema:"required for files over 50 MB or 30 min (billed)"`
 	Fresh     bool   `json:"fresh,omitempty"`
 }
 
@@ -356,12 +397,19 @@ type alignOut struct {
 	Seconds float64 `json:"seconds"`
 	Loss    float64 `json:"loss" jsonschema:"average alignment loss; lower is better"`
 	Cached  bool    `json:"cached,omitempty"`
+	Status  string  `json:"status,omitempty"`
+	Note    string  `json:"note,omitempty"`
 }
 
 func (a *App) align(ctx context.Context, in alignIn) (*alignOut, error) {
-	abs, _, err := eleven.CheckUpload(config.ExpandHome(in.File), trAlignLimit, trAudioExts...)
+	abs, size, err := eleven.CheckUpload(config.ExpandHome(in.File), trAlignLimit, trAudioExts...)
 	if err != nil {
 		return nil, err
+	}
+	if !in.Confirm {
+		if long, desc, _ := trIsLong(abs, size); long {
+			return &alignOut{Status: "not_sent", Note: "Long recording (" + desc + "): alignment uses credits. Call again with confirm:true to align."}, nil
+		}
 	}
 	text := in.Text
 	if in.TextFile != "" {
@@ -390,7 +438,7 @@ func (a *App) align(ctx context.Context, in alignIn) (*alignOut, error) {
 		words = append(words, trWord{Text: w.Text, Start: w.Start, End: w.End})
 	}
 	cues := trGroup(words, trCueMaxSecs, trCueMaxChars, 0, trCueGapSecs)
-	name := nameOr(in.Filename, trBase(abs)+"_aligned")
+	name := a.trFreeName(in.OutputDir, nameOr(in.Filename, trBase(abs)+"_aligned"), ".srt", ".json")
 	out := &alignOut{SRT: a.trPath(in.OutputDir, name, ".srt"), Words: len(res.Words), Cues: len(cues), Loss: r2(res.Loss), Cached: raw.Cached}
 	if n := len(res.Words); n > 0 {
 		out.Seconds = r2(res.Words[n-1].End)

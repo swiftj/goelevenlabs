@@ -99,7 +99,7 @@ func (a *App) voiceChange(ctx context.Context, in voiceChangeIn) (*transformOut,
 		return nil, err
 	}
 	base := strings.TrimSuffix(filepath.Base(abs), filepath.Ext(abs))
-	f := a.writeRaw(res, a.transformDir(in.OutputDir, "voice_changer"), nameOr(in.Filename, "vc_"+slug(base+" "+in.Speaker)))
+	f, err := a.writeRaw(res, a.transformDir(in.OutputDir, "voice_changer"), nameOr(in.Filename, "vc_"+slug(base+" "+in.Speaker)))
 	return &transformOut{File: f.File, Seconds: f.Seconds, Cached: f.Cached, VoiceID: voiceID, InputSeconds: r2(secs)}, nil
 }
 
@@ -113,7 +113,7 @@ func (a *App) isolate(ctx context.Context, in isolateIn) (*transformOut, error) 
 		return nil, err
 	}
 	base := strings.TrimSuffix(filepath.Base(abs), filepath.Ext(abs))
-	f := a.writeRaw(res, a.transformDir(in.OutputDir, "isolated"), nameOr(in.Filename, "isolated_"+slug(base)))
+	f, err := a.writeRaw(res, a.transformDir(in.OutputDir, "isolated"), nameOr(in.Filename, "isolated_"+slug(base)))
 	return &transformOut{File: f.File, Seconds: f.Seconds, Cached: f.Cached, InputSeconds: r2(secs)}, nil
 }
 

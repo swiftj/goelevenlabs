@@ -28,6 +28,7 @@ type Client struct {
 	key     string
 	base    string
 	http    *http.Client
+	long    *http.Client // uploads: long transfers and processing
 	sem     chan struct{}
 	cache   string
 	Hits    atomic.Int64
@@ -56,6 +57,7 @@ func New(key, base, cacheDir string, maxConcurrency int) *Client {
 		key:   key,
 		base:  base,
 		http:  &http.Client{Transport: tr, Timeout: 10 * time.Minute},
+		long:  &http.Client{Transport: tr, Timeout: 60 * time.Minute},
 		sem:   make(chan struct{}, maxConcurrency),
 		cache: cacheDir,
 	}
@@ -82,6 +84,7 @@ type Response struct {
 	Body      []byte
 	RequestID string
 	Cached    bool
+	key       string // cache file stem, if cached on disk
 }
 
 type meta struct {
@@ -107,13 +110,22 @@ func (c *Client) Do(ctx context.Context, method, path string, query url.Values, 
 		}
 		ct = "application/json"
 	}
-	return c.send(ctx, method, path, query, body, ct, cacheable)
+	return c.send(ctx, method, path, query, body, ct, cacheable, false)
 }
 
 var errNoKey = errors.New("no ElevenLabs API key: set ELEVENLABS_API_KEY or add api_key to ~/.config/goelevenlabs/config.json")
 
 // send performs a request with a prepared body and content type (empty for no body).
-func (c *Client) send(ctx context.Context, method, path string, query url.Values, body []byte, contentType string, cacheable bool) (*Response, error) {
+//
+// billed marks an expensive upload (transcription, stems, voice changer…). Those are retried
+// only when the API certainly did not process them: 429 rate limits and connections that
+// never opened. A timeout, 5xx or broken response may mean the work was done and charged,
+// so the error is returned instead of uploading (and paying) again.
+func (c *Client) send(ctx context.Context, method, path string, query url.Values, body []byte, contentType string, cacheable, billed bool) (*Response, error) {
+	hc := c.http
+	if billed {
+		hc = c.long
+	}
 	u := c.base + path
 	if len(query) > 0 {
 		u += "?" + query.Encode()
@@ -127,7 +139,7 @@ func (c *Client) send(ctx context.Context, method, path string, query url.Values
 				_ = json.Unmarshal(mb, &m)
 			}
 			c.Hits.Add(1)
-			return &Response{Body: b, RequestID: m.RequestID, Cached: true}, nil
+			return &Response{Body: b, RequestID: m.RequestID, Cached: true, key: keyFile}, nil
 		}
 		c.Misses.Add(1)
 	}
@@ -161,10 +173,13 @@ func (c *Client) send(ctx context.Context, method, path string, query url.Values
 		if contentType != "" {
 			req.Header.Set("Content-Type", contentType)
 		}
-		res, err := c.http.Do(req)
+		res, err := hc.Do(req)
 		if err != nil {
 			if ctx.Err() != nil {
 				return nil, ctx.Err()
+			}
+			if billed && !neverSent(err) {
+				return nil, fmt.Errorf("%w (not retried automatically: the request may already have been processed and charged; check your ElevenLabs history before retrying)", err)
 			}
 			lastErr = err
 			continue
@@ -172,8 +187,14 @@ func (c *Client) send(ctx context.Context, method, path string, query url.Values
 		b, err := io.ReadAll(res.Body)
 		res.Body.Close()
 		if err != nil {
+			if billed {
+				return nil, fmt.Errorf("reading response: %w (not retried: the request may already have been charged)", err)
+			}
 			lastErr = err
 			continue
+		}
+		if billed && res.StatusCode >= 500 {
+			return nil, &APIError{res.StatusCode, method, path, string(b) + " (not retried: the request may already have been charged)"}
 		}
 		if res.StatusCode == 429 || res.StatusCode >= 500 {
 			ra, _ := strconv.Atoi(res.Header.Get("Retry-After"))
@@ -186,7 +207,7 @@ func (c *Client) send(ctx context.Context, method, path string, query url.Values
 		if cc, err := strconv.Atoi(res.Header.Get("character-cost")); err == nil {
 			c.Credits.Add(int64(cc))
 		}
-		r := &Response{Body: b, RequestID: res.Header.Get("request-id")}
+		r := &Response{Body: b, RequestID: res.Header.Get("request-id"), key: keyFile}
 		if keyFile != "" {
 			_ = os.MkdirAll(filepath.Dir(keyFile), 0o700)
 			tmp := keyFile + ".tmp"
@@ -202,6 +223,21 @@ func (c *Client) send(ctx context.Context, method, path string, query url.Values
 		return nil, ra.err
 	}
 	return nil, lastErr
+}
+
+// neverSent reports whether err happened before any request bytes reached the server.
+func neverSent(err error) bool {
+	var op *net.OpError
+	return errors.As(err, &op) && op.Op == "dial"
+}
+
+// Drop removes a cached response that turned out to be unusable, so the next identical
+// request goes to the API instead of failing the same way again.
+func (c *Client) Drop(r *Response) {
+	if r != nil && r.key != "" {
+		_ = os.Remove(r.key + ".bin")
+		_ = os.Remove(r.key + ".json")
+	}
 }
 
 type retryAfter struct {

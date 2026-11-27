@@ -326,7 +326,7 @@ func (c *Client) doMultipartList(ctx context.Context, path string, query url.Val
 	if err := mw.Close(); err != nil {
 		return nil, err
 	}
-	return c.send(ctx, http.MethodPost, path, query, buf.Bytes(), mw.FormDataContentType(), cacheable)
+	return c.send(ctx, http.MethodPost, path, query, buf.Bytes(), mw.FormDataContentType(), cacheable, true)
 }
 
 // SniffKind guesses what a binary response is: "zip", "mp3", "wav", "ogg", "flac", "mp4",

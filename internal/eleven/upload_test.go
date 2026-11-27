@@ -85,3 +85,65 @@ func TestCheckUpload(t *testing.T) {
 		t.Error("expected type error")
 	}
 }
+
+func TestBilledUploadNotRetriedAfter5xx(t *testing.T) {
+	var calls atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		w.WriteHeader(http.StatusBadGateway)
+	}))
+	defer srv.Close()
+	dir := t.TempDir()
+	in := filepath.Join(dir, "in.mp3")
+	_ = os.WriteFile(in, []byte("ID3"), 0o644)
+	c := New("k", srv.URL, "", 1)
+	_, err := c.DoMultipart(context.Background(), "/v1/x", nil, nil, []FilePart{{Field: "file", Path: in}}, false)
+	if err == nil || !strings.Contains(err.Error(), "not retried") {
+		t.Fatalf("want not-retried error, got %v", err)
+	}
+	if calls.Load() != 1 {
+		t.Errorf("billed upload sent %d times after a 5xx, want 1", calls.Load())
+	}
+}
+
+func TestBilledUploadRetriedAfter429(t *testing.T) {
+	var calls atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if calls.Add(1) == 1 {
+			w.Header().Set("Retry-After", "0")
+			w.WriteHeader(http.StatusTooManyRequests)
+			return
+		}
+		_, _ = w.Write([]byte("ok"))
+	}))
+	defer srv.Close()
+	dir := t.TempDir()
+	in := filepath.Join(dir, "in.mp3")
+	_ = os.WriteFile(in, []byte("ID3"), 0o644)
+	c := New("k", srv.URL, "", 1)
+	r, err := c.DoMultipart(context.Background(), "/v1/x", nil, nil, []FilePart{{Field: "file", Path: in}}, false)
+	if err != nil || string(r.Body) != "ok" || calls.Load() != 2 {
+		t.Fatalf("429 should be retried once: %v %d", err, calls.Load())
+	}
+}
+
+func TestDropRemovesCachedResponse(t *testing.T) {
+	var calls atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		_, _ = w.Write([]byte("bad"))
+	}))
+	defer srv.Close()
+	dir := t.TempDir()
+	in := filepath.Join(dir, "in.mp3")
+	_ = os.WriteFile(in, []byte("ID3"), 0o644)
+	c := New("k", srv.URL, filepath.Join(dir, "cache"), 1)
+	r, _ := c.DoMultipart(context.Background(), "/v1/x", nil, nil, []FilePart{{Field: "file", Path: in}}, true)
+	c.Drop(r)
+	if _, err := c.DoMultipart(context.Background(), "/v1/x", nil, nil, []FilePart{{Field: "file", Path: in}}, true); err != nil {
+		t.Fatal(err)
+	}
+	if calls.Load() != 2 {
+		t.Errorf("dropped response was served from cache (calls=%d)", calls.Load())
+	}
+}

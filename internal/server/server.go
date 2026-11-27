@@ -190,7 +190,8 @@ func (a *App) New() *mcp.Server {
 			if err != nil {
 				return nil, nil, err
 			}
-			return nil, a.writeRaw(res, in.OutputDir, nameOr(in.Filename, "sfx_"+slug(in.Prompt))), nil
+			f, err := a.writeRaw(res, in.OutputDir, nameOr(in.Filename, "sfx_"+slug(in.Prompt)))
+			return nil, f, err
 		})
 
 	type musicIn struct {
@@ -219,7 +220,8 @@ func (a *App) New() *mcp.Server {
 			if err != nil {
 				return nil, nil, err
 			}
-			return nil, a.writeRaw(res, in.OutputDir, nameOr(in.Filename, "music_"+slug(in.Prompt))), nil
+			f, err := a.writeRaw(res, in.OutputDir, nameOr(in.Filename, "music_"+slug(in.Prompt)))
+			return nil, f, err
 		})
 
 	type voicesIn struct {
@@ -707,15 +709,19 @@ type FileOut struct {
 }
 
 // writeRaw saves API MP3 bytes untouched (no re-encode: fastest and lossless).
-func (a *App) writeRaw(r *eleven.Response, dir, name string) *FileOut {
+func (a *App) writeRaw(r *eleven.Response, dir, name string) (*FileOut, error) {
 	p := filepath.Join(a.dir(dir), name+".mp3")
-	_ = os.MkdirAll(filepath.Dir(p), 0o755)
-	_ = os.WriteFile(p, r.Body, 0o644)
+	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+		return nil, err
+	}
+	if err := os.WriteFile(p, r.Body, 0o644); err != nil {
+		return nil, fmt.Errorf("saving %s: %w", p, err)
+	}
 	secs := 0.0
 	if b, err := audio.DecodeMP3(r.Body); err == nil {
 		secs = r2(b.Seconds())
 	}
-	return &FileOut{p, secs, r.Cached}
+	return &FileOut{p, secs, r.Cached}, nil
 }
 
 func progressFn(ctx context.Context, req *mcp.CallToolRequest) func(string, int, int) {
@@ -734,6 +740,12 @@ func nameOr(n, d string) string {
 		n = d
 	}
 	n = strings.TrimSuffix(strings.TrimSuffix(n, ".mp3"), ".wav")
+	if t := strings.Trim(n, ". "); t == "" {
+		n = strings.Trim(d, ". ")
+		if n == "" {
+			n = "output"
+		}
+	}
 	return strings.Map(func(r rune) rune {
 		if strings.ContainsRune(`/\:*?"<>|`, r) {
 			return '_'

@@ -129,7 +129,7 @@ func (c *Client) DoMultipart(ctx context.Context, path string, query url.Values,
 	if err := mw.Close(); err != nil {
 		return nil, err
 	}
-	return c.send(ctx, http.MethodPost, path, query, buf.Bytes(), mw.FormDataContentType(), cacheable)
+	return c.send(ctx, http.MethodPost, path, query, buf.Bytes(), mw.FormDataContentType(), cacheable, true)
 }
 
 // UploadDigest is a short content hash for naming outputs derived from a local file.
