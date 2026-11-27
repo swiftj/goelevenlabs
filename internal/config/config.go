@@ -29,29 +29,50 @@ func Dir() string {
 	return filepath.Join(home, ".config", "goelevenlabs")
 }
 
-// claudeExtensionSettings reads the ElevenLabs Player extension's saved settings in Claude
-// Desktop so users who already entered their key there need not enter it again.
+// extensionIDs are Claude Desktop extensions whose saved settings may hold an ElevenLabs key:
+// this server's own extension first, then the ElevenLabs Player extension.
+var extensionIDs = []string{"local.mcpb.john-swift.goelevenlabs", "ant.dir.gh.elevenlabs.elevenlabs-player"}
+
+// claudeExtensionSettings reads the API key and output folder saved in Claude Desktop's
+// extension settings, so a key entered once in Claude Desktop's settings UI also works when
+// the same binary runs elsewhere (e.g. Claude Code). A value that isn't a plain ElevenLabs key
+// (Claude Desktop may store sensitive fields encrypted) is ignored.
 func claudeExtensionSettings() (key, out string) {
 	home, _ := os.UserHomeDir()
-	p := filepath.Join(home, "Library", "Application Support", "Claude", "Claude Extensions Settings", "ant.dir.gh.elevenlabs.elevenlabs-player.json")
-	b, err := os.ReadFile(p)
-	if err != nil {
-		return "", ""
+	for _, id := range extensionIDs {
+		b, err := os.ReadFile(filepath.Join(home, "Library", "Application Support", "Claude", "Claude Extensions Settings", id+".json"))
+		if err != nil {
+			continue
+		}
+		var s struct {
+			UserConfig struct {
+				APIKey    string `json:"api_key"`
+				OutputDir string `json:"output_dir"`
+			} `json:"userConfig"`
+		}
+		if json.Unmarshal(b, &s) != nil {
+			continue
+		}
+		k := strings.TrimSpace(s.UserConfig.APIKey)
+		if !strings.HasPrefix(k, "sk_") {
+			k = ""
+		}
+		if key == "" {
+			key = k
+		}
+		if out == "" {
+			out = s.UserConfig.OutputDir
+		}
+		if key != "" {
+			return key, out
+		}
 	}
-	var s struct {
-		UserConfig struct {
-			APIKey    string `json:"api_key"`
-			OutputDir string `json:"output_dir"`
-		} `json:"userConfig"`
-	}
-	if json.Unmarshal(b, &s) != nil {
-		return "", ""
-	}
-	return s.UserConfig.APIKey, s.UserConfig.OutputDir
+	return key, out
 }
 
-// Load merges, in order of precedence: environment, ~/.config/goelevenlabs/config.json,
-// the Claude Desktop ElevenLabs Player extension settings, and defaults.
+// Load merges, in order of precedence: environment (set by Claude Desktop from the
+// extension's settings UI), ~/.config/goelevenlabs/config.json, Claude Desktop's saved
+// extension settings, and defaults.
 func Load() (*Config, error) {
 	c := &Config{}
 	if b, err := os.ReadFile(filepath.Join(Dir(), "config.json")); err == nil {

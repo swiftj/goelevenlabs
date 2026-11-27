@@ -1,0 +1,52 @@
+{
+  "manifest_version": "0.3",
+  "name": "goelevenlabs",
+  "display_name": "goelevenlabs",
+  "version": "1.1.0",
+  "description": "Audio production with the ElevenLabs API: multi-voice scenes with music, ambience and sound effects, a remembered cast, pronunciation lexicon, voice design and remix, voice changer, transcription, stems, images and video. Files are saved on your Mac.",
+  "author": {
+    "name": "John Swift",
+    "url": "https://github.com/swiftj"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/swiftj/goelevenlabs"
+  },
+  "license": "MIT",
+  "server": {
+    "type": "binary",
+    "entry_point": "server/goelevenlabs",
+    "mcp_config": {
+      "command": "${__dirname}/server/goelevenlabs",
+      "args": [],
+      "env": {
+        "ELEVENLABS_API_KEY": "${user_config.api_key}",
+        "ELEVENLABS_OUTPUT_DIR": "${user_config.output_dir}"
+      }
+    }
+  },
+  "user_config": {
+    "api_key": {
+      "type": "string",
+      "title": "ElevenLabs API key",
+      "description": "From elevenlabs.io > Developers > API keys. Tip: give the key a credit limit there. Credit usage in account_status needs the user_read permission.",
+      "sensitive": true,
+      "required": true
+    },
+    "output_dir": {
+      "type": "directory",
+      "title": "Output folder",
+      "description": "Where audio, transcripts, images and video are saved. Leave empty for ~/Audio.",
+      "default": "",
+      "required": false
+    }
+  },
+  "privacy_policies": [
+    "https://elevenlabs.io/privacy-policy"
+  ],
+  "compatibility": {
+    "platforms": [
+      "darwin"
+    ]
+  }
+}

@@ -113,7 +113,7 @@ func (c *Client) Do(ctx context.Context, method, path string, query url.Values, 
 	return c.send(ctx, method, path, query, body, ct, cacheable, false)
 }
 
-var errNoKey = errors.New("no ElevenLabs API key: set ELEVENLABS_API_KEY or add api_key to ~/.config/goelevenlabs/config.json")
+var errNoKey = errors.New("no ElevenLabs API key: enter it in Claude Desktop (Settings > Extensions > goelevenlabs > Configure), set ELEVENLABS_API_KEY, or add api_key to ~/.config/goelevenlabs/config.json")
 
 // send performs a request with a prepared body and content type (empty for no body).
 //
