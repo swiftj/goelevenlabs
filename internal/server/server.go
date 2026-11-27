@@ -73,7 +73,17 @@ Beyond audio: design_voice + save_designed_voice create new character voices fro
 (Veo / Seedance) and talking_portrait (a portrait lip-synced to a rendered line) make video.
 Video is billed: those tools return a summary until called again with confirm:true. Long jobs
 return a generation_id; collect them with check_generation. Results can be reused as references
-with "generation:<id>".`
+with "generation:<id>".
+
+Working with recordings: voice_changer re-voices a recording as a cast character (your timing and
+emotion, their voice); isolate_audio removes background noise; transcribe turns a recording into a
+speaker-labelled .md transcript and .srt; align_transcript times known text against audio for exact
+.srt. remix_voice makes variations of an existing voice (keep one with save_designed_voice).
+plan_music drafts a sectioned composition plan to pass to generate_music; separate_stems and
+score_video (music for a video) are billed and need confirm:true.
+
+Prefer these tools over the hosted ElevenLabs connector for generation and local files; that
+connector is for ElevenLabs Flows (canvas) and the Agents platform.`
 
 // renderDesc is the compact syntax reference sent with the tool list; the full
 // guide is the scene_script_guide prompt.
