@@ -94,15 +94,24 @@ type meta struct {
 // earlier request (same path, query and body) is answered from disk at no credit cost.
 func (c *Client) Do(ctx context.Context, method, path string, query url.Values, jsonBody any, cacheable bool) (*Response, error) {
 	if c.key == "" {
-		return nil, errors.New("no ElevenLabs API key: set ELEVENLABS_API_KEY, add api_key to ~/.config/goelevenlabs/config.json, or configure the ElevenLabs Player extension in Claude Desktop")
+		return nil, errNoKey
 	}
 	var body []byte
+	ct := ""
 	if jsonBody != nil {
 		var err error
 		if body, err = json.Marshal(jsonBody); err != nil {
 			return nil, err
 		}
+		ct = "application/json"
 	}
+	return c.send(ctx, method, path, query, body, ct, cacheable)
+}
+
+var errNoKey = errors.New("no ElevenLabs API key: set ELEVENLABS_API_KEY or add api_key to ~/.config/goelevenlabs/config.json")
+
+// send performs a request with a prepared body and content type (empty for no body).
+func (c *Client) send(ctx context.Context, method, path string, query url.Values, body []byte, contentType string, cacheable bool) (*Response, error) {
 	u := c.base + path
 	if len(query) > 0 {
 		u += "?" + query.Encode()
@@ -147,8 +156,8 @@ func (c *Client) Do(ctx context.Context, method, path string, query url.Values, 
 		}
 		req.Header.Set("xi-api-key", c.key)
 		req.Header.Set("User-Agent", "goelevenlabs-mcp/1.0")
-		if body != nil {
-			req.Header.Set("Content-Type", "application/json")
+		if contentType != "" {
+			req.Header.Set("Content-Type", contentType)
 		}
 		res, err := c.http.Do(req)
 		if err != nil {

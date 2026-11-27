@@ -631,6 +631,10 @@ func (a *App) New() *mcp.Server {
 		})
 
 	a.addMediaTools(s)
+	a.addTransformTools(s)
+	a.addTranscribeTools(s)
+	a.addRemixTools(s)
+	a.addMusicTools(s)
 
 	addTool(s, &mcp.Tool{Name: "voice_effects_catalog", Description: "List the valid voice effect IDs (filter presets, reverb environments, background noises) for voicefx / character_effects / cast effects.", Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true}},
 		func(ctx context.Context, _ *mcp.CallToolRequest, _ struct{}) (*mcp.CallToolResult, *eleven.EffectsCatalog, error) {
