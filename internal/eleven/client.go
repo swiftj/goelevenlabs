@@ -90,6 +90,8 @@ type meta struct {
 	Time      string `json:"time"`
 }
 
+// Cache entries are written owner-only (0600) because responses can include transcripts.
+
 // Do performs a request. jsonBody may be nil. When cacheable is true an identical
 // earlier request (same path, query and body) is answered from disk at no credit cost.
 func (c *Client) Do(ctx context.Context, method, path string, query url.Values, jsonBody any, cacheable bool) (*Response, error) {
@@ -186,12 +188,12 @@ func (c *Client) send(ctx context.Context, method, path string, query url.Values
 		}
 		r := &Response{Body: b, RequestID: res.Header.Get("request-id")}
 		if keyFile != "" {
-			_ = os.MkdirAll(filepath.Dir(keyFile), 0o755)
+			_ = os.MkdirAll(filepath.Dir(keyFile), 0o700)
 			tmp := keyFile + ".tmp"
-			if os.WriteFile(tmp, b, 0o644) == nil {
+			if os.WriteFile(tmp, b, 0o600) == nil {
 				_ = os.Rename(tmp, keyFile+".bin")
 				mb, _ := json.Marshal(meta{RequestID: r.RequestID, Path: path, Time: time.Now().Format(time.RFC3339)})
-				_ = os.WriteFile(keyFile+".json", mb, 0o644)
+				_ = os.WriteFile(keyFile+".json", mb, 0o600)
 			}
 		}
 		return r, nil
