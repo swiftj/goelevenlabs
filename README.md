@@ -18,6 +18,14 @@ A single static Go binary (`CGO_ENABLED=0`, ~9 MB, no runtime dependencies) that
 | `generate_video` | Short clips with Veo 3.1 Fast (4–8 s, text or first/last frame), Seedance 2.5 (reference images, video or audio) or Creatify Aurora (lip-sync). **Billed:** calls without `confirm: true` only return a summary |
 | `talking_portrait` | Renders a line in a character's voice (cast, lexicon and effects apply) and lip-syncs a portrait to it. Speech is rendered first, so you can check it before paying for video |
 | `check_generation` | Collects an image or video that was still generating when its tool call returned |
+| `voice_changer` | Speech-to-speech: re-voices a local recording as a cast character or any voice, keeping your timing and delivery |
+| `isolate_audio` | Removes background noise and music from a recording |
+| `transcribe` | Speech-to-text (Scribe) with optional speaker labels; writes a `.md` transcript and `.srt`. Long files need `confirm: true` |
+| `align_transcript` | Forced alignment: times known text against audio for an exact `.srt` |
+| `remix_voice` | Variations of an existing voice (older, hoarse, possessed…); keep one with `save_designed_voice` |
+| `plan_music` | Drafts a sectioned composition plan to edit and pass to `generate_music` as `composition_plan` |
+| `separate_stems` | Splits a track into stems (vocals, drums, bass…). **Billed:** needs `confirm: true` |
+| `score_video` | Generates music for a local video. **Billed:** needs `confirm: true` |
 | `account_status`, `list_outputs`, `play_audio` | Credits and cache; recent renders; play a file on the Mac's speakers (`afplay`) |
 
 There is also a prompt, `scene_script_guide`, describing the script syntax.
@@ -81,23 +89,30 @@ These numbers come from a test render: 3 lines, music, ambience and one SFX.
 ## Configuration
 
 **API key** — the first one found is used:
-1. `$ELEVENLABS_API_KEY`
-2. `~/.config/goelevenlabs/config.json` (`{"api_key": "...", "output_dir": "~/Audio", "max_concurrency": 4, "encoder": "auto"}`)
-3. The ElevenLabs Player extension already set up in Claude Desktop
+1. `$ELEVENLABS_API_KEY`. The Claude Desktop extension sets this from the key you enter in its settings form.
+2. `~/.config/goelevenlabs/config.json` (`{"api_key": "...", "output_dir": "~/Audio", "max_concurrency": 4, "encoder": "auto"}`); keep it private with `chmod 600`
+3. A plain-text key saved in Claude Desktop's settings for this extension or the ElevenLabs Player extension (Claude Desktop usually stores these encrypted, in which case this step finds nothing)
 
-The cast is stored in `~/.config/goelevenlabs/cast.json`. To see credit usage, the API key needs the `user_read` permission.
+Tip: create a dedicated ElevenLabs key with a credit limit for this server.
+
+The cast is stored in `~/.config/goelevenlabs/cast.json`. Cached API responses (which can include transcripts) are stored owner-only in the user cache directory. To see credit usage, the API key needs the `user_read` permission.
 
 ## Build and install
+
+**Claude Desktop (macOS, Apple Silicon), recommended:** download `goelevenlabs-darwin-arm64.mcpb` from the [latest release](https://github.com/swiftj/goelevenlabs/releases/latest) and open it. Claude Desktop installs it as an extension and shows a settings form for your ElevenLabs API key and output folder. Remove any older `goelevenlabs` entry from `claude_desktop_config.json` first, then quit and reopen Claude Desktop. Claude Code sessions in the desktop app use the extension too.
+
+**Other platforms, or from source:**
 
 ```bash
 go install github.com/swiftj/goelevenlabs@latest   # or build from a clone:
 make build      # bin/goelevenlabs (CGO_ENABLED=0, -trimpath, stripped)
 make test
 make release    # static binaries for darwin/linux/windows
+make mcpb       # dist/goelevenlabs-darwin-arm64.mcpb (Claude Desktop extension)
 ```
 
-- **Claude Desktop:** `claude_desktop_config.json` → add `"goelevenlabs": {"command": "/absolute/path/to/goelevenlabs"}` under `mcpServers`
-- **Claude Code:** `claude mcp add --scope user goelevenlabs -- /absolute/path/to/goelevenlabs`
+- **Claude Desktop without the extension:** `claude_desktop_config.json` → add `"goelevenlabs": {"command": "/absolute/path/to/goelevenlabs"}` under `mcpServers`
+- **Claude Code (terminal):** `claude mcp add --scope user goelevenlabs -- /absolute/path/to/goelevenlabs`
 - **CLI:** `goelevenlabs render scene.txt`, `goelevenlabs render -dry scene.json`, `goelevenlabs status`
 
 ## Roadmap ideas
