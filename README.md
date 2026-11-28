@@ -89,23 +89,30 @@ These numbers come from a test render: 3 lines, music, ambience and one SFX.
 ## Configuration
 
 **API key** — the first one found is used:
-1. `$ELEVENLABS_API_KEY`
+1. `$ELEVENLABS_API_KEY`. The Claude Desktop extension sets this from the key you enter in its settings form.
 2. `~/.config/goelevenlabs/config.json` (`{"api_key": "...", "output_dir": "~/Audio", "max_concurrency": 4, "encoder": "auto"}`); keep it private with `chmod 600`
-3. The ElevenLabs Player extension's settings in Claude Desktop, if that extension is installed (uninstalling it removes the key from there)
+3. A plain-text key saved in Claude Desktop's settings for this extension or the ElevenLabs Player extension (Claude Desktop usually stores these encrypted, in which case this step finds nothing)
+
+Tip: create a dedicated ElevenLabs key with a credit limit for this server.
 
 The cast is stored in `~/.config/goelevenlabs/cast.json`. Cached API responses (which can include transcripts) are stored owner-only in the user cache directory. To see credit usage, the API key needs the `user_read` permission.
 
 ## Build and install
+
+**Claude Desktop (macOS, Apple Silicon), recommended:** download `goelevenlabs-darwin-arm64.mcpb` from the [latest release](https://github.com/swiftj/goelevenlabs/releases/latest) and open it. Claude Desktop installs it as an extension and shows a settings form for your ElevenLabs API key and output folder. Remove any older `goelevenlabs` entry from `claude_desktop_config.json` first, then quit and reopen Claude Desktop. Claude Code sessions in the desktop app use the extension too.
+
+**Other platforms, or from source:**
 
 ```bash
 go install github.com/swiftj/goelevenlabs@latest   # or build from a clone:
 make build      # bin/goelevenlabs (CGO_ENABLED=0, -trimpath, stripped)
 make test
 make release    # static binaries for darwin/linux/windows
+make mcpb       # dist/goelevenlabs-darwin-arm64.mcpb (Claude Desktop extension)
 ```
 
-- **Claude Desktop:** `claude_desktop_config.json` → add `"goelevenlabs": {"command": "/absolute/path/to/goelevenlabs"}` under `mcpServers`
-- **Claude Code:** `claude mcp add --scope user goelevenlabs -- /absolute/path/to/goelevenlabs`
+- **Claude Desktop without the extension:** `claude_desktop_config.json` → add `"goelevenlabs": {"command": "/absolute/path/to/goelevenlabs"}` under `mcpServers`
+- **Claude Code (terminal):** `claude mcp add --scope user goelevenlabs -- /absolute/path/to/goelevenlabs`
 - **CLI:** `goelevenlabs render scene.txt`, `goelevenlabs render -dry scene.json`, `goelevenlabs status`
 
 ## Roadmap ideas
