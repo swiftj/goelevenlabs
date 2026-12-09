@@ -655,27 +655,43 @@ func resolveVoices(ctx context.Context, env Env, voices map[string]string, lines
 	if len(missing) == 0 {
 		return out, nil
 	}
-	// Last resort: match voice library names ("Skerrit" matches "TW - Skerrit").
-	lib, err := env.Client.Voices(ctx, "", "", 100)
-	if err != nil {
-		return nil, fmt.Errorf("unknown speakers %v and voice library lookup failed: %w", missing, err)
-	}
+	// Last resort: match voice library names ("Skerrit" matches "TW - Skerrit"). An exact
+	// name wins; several partial matches are an error rather than a guess.
 	var still []string
 	for _, sp := range missing {
-		k := strings.ToLower(def(want[sp], sp))
-		found := ""
+		name := def(want[sp], sp)
+		lib, err := env.Client.Voices(ctx, name, "", 100)
+		if err != nil {
+			return nil, fmt.Errorf("unknown speaker %s and voice library lookup failed: %w", sp, err)
+		}
+		k := strings.ToLower(strings.TrimSpace(name))
+		exact, partial := "", map[string]string{}
 		for _, v := range lib {
-			n := strings.ToLower(v.Name)
-			if n == k || strings.HasSuffix(n, " - "+k) || strings.HasPrefix(n, k+" - ") {
-				found = v.VoiceID
-				break
+			n := strings.ToLower(strings.TrimSpace(v.Name))
+			switch {
+			case n == k && exact == "":
+				exact = v.VoiceID
+			case strings.HasSuffix(n, " - "+k) || strings.HasPrefix(n, k+" - "):
+				partial[v.VoiceID] = v.Name
 			}
 		}
-		if found == "" {
+		switch {
+		case exact != "":
+			out[sp] = exact
+		case len(partial) == 1:
+			for id := range partial {
+				out[sp] = id
+			}
+		case len(partial) > 1:
+			var names []string
+			for id, n := range partial {
+				names = append(names, fmt.Sprintf("%q (%s)", n, id))
+			}
+			sort.Strings(names)
+			return nil, fmt.Errorf("%q matches several voices: %s; give the voice_id instead", name, strings.Join(names, ", "))
+		default:
 			still = append(still, sp)
-			continue
 		}
-		out[sp] = found
 	}
 	if len(still) > 0 {
 		return nil, fmt.Errorf("no voice for speaker(s) %s: add them to \"voices\", save them with manage_cast, or use search_voices to find a voice_id", strings.Join(still, ", "))

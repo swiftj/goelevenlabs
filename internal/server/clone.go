@@ -101,6 +101,11 @@ func (a *App) cloneVoice(ctx context.Context, in cloneIn) (*cloneOut, error) {
 		cast := ""
 		if in.CastAs != "" {
 			cast = fmt.Sprintf(" and assign it to %q in the cast", in.CastAs)
+			if a.Cast != nil {
+				if m, ok := a.Cast.Get(in.CastAs); ok && m.VoiceID != "" {
+					cast += fmt.Sprintf(" (replacing its current voice %s)", def(m.Voice, m.VoiceID))
+				}
+			}
 		}
 		out.Note = fmt.Sprintf("Will create the Instant Voice Clone %q from %d sample(s), %.1f MB, %s%s. This uses a voice slot on your account. %s Call again with confirm:true to create it.",
 			in.Name, len(paths), float64(total)/1e6, length, cast, cloneConsent)

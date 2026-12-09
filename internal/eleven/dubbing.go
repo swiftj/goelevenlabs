@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -189,6 +190,12 @@ func (c *Client) DeleteDub(ctx context.Context, id string) error {
 	}
 	_, err := c.Do(ctx, http.MethodDelete, dubPath(id), nil, nil, false)
 	return err
+}
+
+// StreamDub streams the dubbed audio (MP3) or video (MP4) for one language to w, without
+// holding it in memory and without retries (the caller can ask again).
+func (c *Client) StreamDub(ctx context.Context, id, lang string, w io.Writer) (int64, error) {
+	return c.streamTo(ctx, http.MethodGet, dubPath(id, "audio", lang), nil, w)
 }
 
 // DubFile downloads the dubbed audio (MP3) or video (MP4) for one language. Never cached.

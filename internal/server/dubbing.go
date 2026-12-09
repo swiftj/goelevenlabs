@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -221,8 +222,10 @@ func (a *App) dubStart(ctx context.Context, in dubIn) (*dubOut, error) {
 	switch {
 	case failed == 0:
 		out.Status = "started"
-	case failed == len(out.Started) && len(out.Started) == len(langs):
-		return nil, fmt.Errorf("no dub started: %s", out.Started[0].Error)
+	case failed == len(out.Started):
+		out.Status = "failed"
+		out.Note = "No dub started; see each language's error. A timeout may still have started (and billed) a dub: check action:list before retrying."
+		return out, nil
 	default:
 		out.Status = "partly_started"
 	}
@@ -285,20 +288,46 @@ func (a *App) dubPath(outDir, name, ext string) string {
 	return filepath.Join(d, name+ext)
 }
 
-// dubFreePath returns a path for name+ext that does not exist yet.
-func (a *App) dubFreePath(outDir, name, ext string) string {
-	p := a.dubPath(outDir, name, ext)
-	if _, err := os.Stat(p); err != nil {
-		return p
+// dubSave streams one language's dub into a private temp file, picks the extension from
+// its first bytes, then links it to the first free name (never overwriting, even when two
+// downloads race).
+func (a *App) dubSave(ctx context.Context, outDir, stem, id, lang string) (string, error) {
+	dir := filepath.Dir(a.dubPath(outDir, stem, ""))
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return "", err
 	}
-	base := name + "_" + time.Now().Format("150405")
-	p = a.dubPath(outDir, base, ext)
-	for i := 2; ; i++ {
-		if _, err := os.Stat(p); err != nil {
-			return p
+	tmp, err := os.CreateTemp(dir, ".dub-*.part")
+	if err != nil {
+		return "", err
+	}
+	defer os.Remove(tmp.Name())
+	_, err = a.Client.StreamDub(ctx, id, lang, tmp)
+	if cerr := tmp.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		return "", err
+	}
+	head := make([]byte, 512)
+	if f, err := os.Open(tmp.Name()); err == nil {
+		n, _ := io.ReadFull(f, head)
+		head = head[:n]
+		f.Close()
+	}
+	ext := eleven.MediaExt(head)
+	for i := 1; i < 1000; i++ {
+		name := stem
+		if i > 1 {
+			name = fmt.Sprintf("%s_%d", stem, i)
 		}
-		p = a.dubPath(outDir, fmt.Sprintf("%s_%d", base, i), ext)
+		p := filepath.Join(dir, name+ext)
+		if err := os.Link(tmp.Name(), p); err == nil {
+			return p, nil
+		} else if !errors.Is(err, os.ErrExist) {
+			return "", err
+		}
 	}
+	return "", fmt.Errorf("no free file name for %s in %s", stem, dir)
 }
 
 func (a *App) dubDownload(ctx context.Context, in dubIn) (*dubOut, error) {
@@ -326,12 +355,9 @@ func (a *App) dubDownload(ctx context.Context, in dubIn) (*dubOut, error) {
 	var firstErr error
 	for _, l := range langs {
 		f := dubFile{Language: l}
-		b, err := a.Client.DubFile(ctx, d.DubbingID, l)
+		p, err := a.dubSave(ctx, in.OutputDir, base+"_"+dubLangTag(l), d.DubbingID, l)
 		if err == nil {
-			p := a.dubFreePath(in.OutputDir, base+"_"+dubLangTag(l), eleven.MediaExt(b))
-			if err = trWritePrivate(p, b); err == nil {
-				f.File = p
-			}
+			f.File = p
 		}
 		if err != nil {
 			f.Error = err.Error()
@@ -343,11 +369,8 @@ func (a *App) dubDownload(ctx context.Context, in dubIn) (*dubOut, error) {
 		if !in.NoSRT && f.File != "" {
 			srt, err := a.Client.DubSRT(ctx, d.DubbingID, l)
 			if err == nil {
-				p := strings.TrimSuffix(f.File, filepath.Ext(f.File)) + ".srt"
-				if _, statErr := os.Stat(p); statErr == nil {
-					p = a.dubFreePath(in.OutputDir, base+"_"+dubLangTag(l), ".srt")
-				}
-				err = trWritePrivate(p, []byte(srt))
+				var p string
+				p, err = hiWriteNew(filepath.Dir(f.File), strings.TrimSuffix(filepath.Base(f.File), filepath.Ext(f.File)), ".srt", []byte(srt))
 				if err == nil {
 					f.SRT = p
 				}

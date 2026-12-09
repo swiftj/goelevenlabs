@@ -220,6 +220,9 @@ func (a *App) studioGet(ctx context.Context, in studioIn) (*studioOut, error) {
 	}
 	out := &studioOut{Status: p.State, Project: s}
 	switch {
+	case p.CreationMeta != nil && p.CreationMeta.Status == "failed":
+		out.Status = "failed"
+		out.Note = "Creating this project failed; delete it and try again."
 	case s.Creation != "":
 		out.Note = "Still being created; check again with action get."
 	case p.State == "converting" || p.State == "in_queue":
@@ -354,7 +357,7 @@ func (a *App) studioConvert(ctx context.Context, in studioIn) (*studioOut, error
 		return &studioOut{Status: p.State, Project: stSummary(p), Note: "Already converting; check with action get."}, nil
 	}
 	what := fmt.Sprintf("project %q (%d chapters)", p.Name, len(p.Chapters))
-	unconv, credits, known := 0, 0, false
+	unconv, credits, known, missing := 0, 0, false, false
 	found := in.ChapterID == ""
 	for _, c := range p.Chapters {
 		if in.ChapterID != "" && c.ChapterID != in.ChapterID {
@@ -368,7 +371,11 @@ func (a *App) studioConvert(ctx context.Context, in studioIn) (*studioOut, error
 			if st.CreditsNeededToConvert != nil {
 				credits += *st.CreditsNeededToConvert
 				known = true
+			} else {
+				missing = true
 			}
+		} else {
+			missing = true
 		}
 	}
 	if !found {
@@ -378,6 +385,9 @@ func (a *App) studioConvert(ctx context.Context, in studioIn) (*studioOut, error
 		cost := "credits are billed per character converted"
 		if known {
 			cost = fmt.Sprintf("about %d credits for %d unconverted characters", credits, unconv)
+			if missing {
+				cost = fmt.Sprintf("at least %d credits (some chapters give no estimate)", credits)
+			}
 		} else if unconv > 0 {
 			cost = fmt.Sprintf("%d unconverted characters, billed per character", unconv)
 		}

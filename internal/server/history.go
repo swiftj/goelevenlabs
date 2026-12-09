@@ -282,7 +282,8 @@ func (a *App) historyDownload(ctx context.Context, in historyIn) (*historyOut, e
 	out := &historyOut{Status: "ok"}
 	for _, id := range ids {
 		if ctx.Err() != nil {
-			return nil, ctx.Err()
+			out.Status, out.Note = "cancelled", "Cancelled part-way; the items listed were already done."
+			break
 		}
 		h, err := a.Client.GetHistoryItem(ctx, id)
 		if err != nil {
@@ -336,7 +337,8 @@ func (a *App) historyDelete(ctx context.Context, in historyIn) (*historyOut, err
 	out := &historyOut{Status: "ok"}
 	for _, id := range ids {
 		if ctx.Err() != nil {
-			return nil, ctx.Err()
+			out.Status, out.Note = "cancelled", "Cancelled part-way; the items listed were already done."
+			break
 		}
 		if err := a.Client.DeleteHistoryItem(ctx, id); err != nil {
 			out.Failed = append(out.Failed, historyFail{id, err.Error()})
