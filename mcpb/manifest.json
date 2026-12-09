@@ -2,7 +2,7 @@
   "manifest_version": "0.3",
   "name": "goelevenlabs",
   "display_name": "goelevenlabs",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "Audio production with the ElevenLabs API: multi-voice scenes with music, ambience and sound effects, a remembered cast, pronunciation lexicon, voice design and remix, voice changer, transcription, stems, images and video. Files are saved on your Mac.",
   "author": {
     "name": "John Swift",
@@ -13,6 +13,7 @@
     "url": "https://github.com/swiftj/goelevenlabs"
   },
   "license": "MIT",
+  "icon": "icon.png",
   "server": {
     "type": "binary",
     "entry_point": "server/goelevenlabs",

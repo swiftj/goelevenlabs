@@ -1,3 +1,5 @@
+<img src="mcpb/icon.png" alt="goelevenlabs icon" width="96" align="right">
+
 # goelevenlabs
 
 A single static Go binary (`CGO_ENABLED=0`, ~9 MB, no runtime dependencies) that turns a script into **one finished audio scene**: several voices, a music bed that automatically dips under speech, looping ambience and timed sound effects. The result is loudness-normalised and comes with subtitles and a cue sheet. It runs as an MCP server for Claude Desktop and Claude Code, and also as a CLI.

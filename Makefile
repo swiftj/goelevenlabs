@@ -28,7 +28,7 @@ release:
 mcpb:
 	@mkdir -p dist
 	@stage="dist/mcpb-stage"; rm -rf "$$stage"; mkdir -p "$$stage/server"; \
-	  cp mcpb/manifest.json "$$stage/"; \
+	  cp mcpb/manifest.json mcpb/icon.png "$$stage/"; \
 	  CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go build -trimpath -ldflags '$(LDFLAGS)' -o "$$stage/server/goelevenlabs" . ; \
 	  $(MCPB) validate "$$stage/manifest.json" && \
 	  $(MCPB) pack "$$stage" "dist/goelevenlabs-darwin-arm64.mcpb"; \

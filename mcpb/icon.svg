@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+<defs>
+  <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0" stop-color="#2A1F66"/><stop offset="0.55" stop-color="#17123D"/><stop offset="1" stop-color="#0C0A24"/>
+  </linearGradient>
+  <radialGradient id="glow" cx="0.5" cy="0.5" r="0.5">
+    <stop offset="0" stop-color="#7B5CFF" stop-opacity="0.55"/><stop offset="1" stop-color="#7B5CFF" stop-opacity="0"/>
+  </radialGradient>
+  <linearGradient id="bar" x1="147.0" y1="0" x2="877.0" y2="0" gradientUnits="userSpaceOnUse">
+    <stop offset="0" stop-color="#36E3C8"/><stop offset="0.38" stop-color="#FFC24B"/><stop offset="0.68" stop-color="#FF6F7D"/><stop offset="1" stop-color="#B98CFF"/>
+  </linearGradient>
+  <linearGradient id="sheen" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.16"/><stop offset="0.5" stop-color="#FFFFFF" stop-opacity="0"/>
+  </linearGradient>
+  <filter id="soft" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="18"/></filter>
+  <clipPath id="tile"><rect x="40" y="40" width="944" height="944" rx="212"/></clipPath>
+</defs>
+<g clip-path="url(#tile)">
+  <rect x="40" y="40" width="944" height="944" fill="url(#bg)"/>
+  <circle cx="512" cy="520" r="420" fill="url(#glow)"/>
+  <g opacity="0.55" filter="url(#soft)"><rect x="147.0" y="437.0" width="58" height="150" rx="29.0" fill="url(#bar)"/><rect x="231.0" y="367.0" width="58" height="290" rx="29.0" fill="url(#bar)"/><rect x="315.0" y="297.0" width="58" height="430" rx="29.0" fill="url(#bar)"/><rect x="399.0" y="212.0" width="58" height="600" rx="29.0" fill="url(#bar)"/><rect x="483.0" y="162.0" width="58" height="700" rx="29.0" fill="url(#bar)"/><rect x="567.0" y="232.0" width="58" height="560" rx="29.0" fill="url(#bar)"/><rect x="651.0" y="307.0" width="58" height="410" rx="29.0" fill="url(#bar)"/><rect x="735.0" y="377.0" width="58" height="270" rx="29.0" fill="url(#bar)"/><rect x="819.0" y="432.0" width="58" height="160" rx="29.0" fill="url(#bar)"/></g>
+  <rect x="147.0" y="437.0" width="58" height="150" rx="29.0" fill="url(#bar)"/><rect x="231.0" y="367.0" width="58" height="290" rx="29.0" fill="url(#bar)"/><rect x="315.0" y="297.0" width="58" height="430" rx="29.0" fill="url(#bar)"/><rect x="399.0" y="212.0" width="58" height="600" rx="29.0" fill="url(#bar)"/><rect x="483.0" y="162.0" width="58" height="700" rx="29.0" fill="url(#bar)"/><rect x="567.0" y="232.0" width="58" height="560" rx="29.0" fill="url(#bar)"/><rect x="651.0" y="307.0" width="58" height="410" rx="29.0" fill="url(#bar)"/><rect x="735.0" y="377.0" width="58" height="270" rx="29.0" fill="url(#bar)"/><rect x="819.0" y="432.0" width="58" height="160" rx="29.0" fill="url(#bar)"/>
+  <rect x="40" y="40" width="944" height="944" fill="url(#sheen)"/>
+</g>
+<rect x="41.5" y="41.5" width="941" height="941" rx="211" fill="none" stroke="#FFFFFF" stroke-opacity="0.14" stroke-width="3"/>
+</svg>
