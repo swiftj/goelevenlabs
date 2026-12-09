@@ -8,7 +8,7 @@ A single static Go binary (`CGO_ENABLED=0`, ~9 MB, no runtime dependencies) that
 
 | Tool | What it does |
 |---|---|
-| `render_scene` | Script → mixed scene. Dialogue (eleven_v3) + `{music:}` + `{ambience:}` + `{sfx:}` cues. Writes `.mp3`/`.wav`, `.srt` subtitles, a `.cues.json` cue sheet and optional stems |
+| `render_scene` | Script → mixed scene. Dialogue (Eleven v4 by default) + `{music:}` + `{ambience:}` + `{sfx:}` cues. Writes `.mp3`/`.wav`, `.srt` subtitles, a `.cues.json` cue sheet and optional stems |
 | `generate_dialogue` | Multi-voice dialogue only, as one file with per-line timings |
 | `generate_sound_effect` / `generate_music` | A single sound effect (or loop) / a music track, saved as MP3 |
 | `mix_audio` | Joins or mixes existing local files: concatenate clips, or lay music under dialogue with ducking. **Costs no credits** |
@@ -28,9 +28,17 @@ A single static Go binary (`CGO_ENABLED=0`, ~9 MB, no runtime dependencies) that
 | `plan_music` | Drafts a sectioned composition plan to edit and pass to `generate_music` as `composition_plan` |
 | `separate_stems` | Splits a track into stems (vocals, drums, bass…). **Billed:** needs `confirm: true` |
 | `score_video` | Generates music for a local video. **Billed:** needs `confirm: true` |
+| `dub` | Dubs a local video or recording (or a URL) into other languages: `start` (one dub per language), `status`, `download` (`.mp4`/`.mp3` plus `.srt` to `dubs/`), `list`, `delete`. **Billed:** `start` needs `confirm: true` |
+| `clone_voice` | Instant Voice Clone from 1–25 recordings of one speaker, optionally added straight to the cast. Uses a voice slot and needs `confirm: true`. Only clone voices you have the right to use. Professional Voice Cloning is done on the ElevenLabs website |
+| `studio` | Long-form Studio projects: create an audiobook from a document or URL, generate a podcast, convert, download (`.mp3` or a `.zip` of chapters to `studio/`), list, get, delete. Creating, converting and deleting need `confirm: true` |
+| `history` | Lists, inspects, downloads (to `history/`) or deletes past generations. Deleting needs `confirm: true` and can't be undone. Costs no credits |
 | `account_status`, `list_outputs`, `play_audio` | Credits and cache; recent renders; play a file on the Mac's speakers (`afplay`) |
 
 There is also a prompt, `scene_script_guide`, describing the script syntax.
+
+## Models
+
+Speech uses **Eleven v4** (`eleven_v4`) unless you pick another with `model`. Options: `eleven_v4_turbo` (faster), `eleven_v3`, `eleven_v3_conversational`, `eleven_multilingual_v2` (steady narration) and `eleven_flash_v2_5` (lowest latency). Audio tags such as `[whispers]` and `[laughs]` work with v4, v4 Turbo and v3. Sound effects default to `eleven_text_to_sound_v3`; music takes `music_v1`, `music_v2` or `music_v2_5`; transcription defaults to `scribe_v2`. Changing the model changes the request, so earlier cached renders are not reused.
 
 ## Script syntax
 
@@ -64,7 +72,7 @@ The lexicon (`~/.config/goelevenlabs/lexicon.json`) is applied to every render; 
 
 Effects come from, highest priority first: the line itself, then `{voicefx:}` in the script, then the scene's `character_effects`, then the cast's saved effects, then the scene's `voice_effects`.
 
-The `audio_effects` setting applies to a whole request, so lines with different effects are rendered as separate blocks. With eleven_v3 those blocks render in parallel. Each block starts 0.3 s after the previous block's speech ends, measured from voice timestamps rather than the end of the clip, so reverb tails ring naturally under the next line. Effect names are checked against the live catalog before anything is generated.
+The `audio_effects` setting applies to a whole request, so lines with different effects are rendered as separate blocks. With models that don't accept continuity hints (such as eleven_v3), those blocks render in parallel. Each block starts 0.3 s after the previous block's speech ends, measured from voice timestamps rather than the end of the clip, so reverb tails ring naturally under the next line. Effect names are checked against the live catalog before anything is generated.
 
 ## Voice design, images and video
 
@@ -83,7 +91,7 @@ These numbers come from a test render: 3 lines, music, ambience and one SFX.
 - **First render: 8.5 s total.** Dialogue, sound effects and ambience are generated at the same time; music starts as soon as the scene length is known.
 - **Re-render after a level change: 0.94 s, 0 credits.** Every API response is cached by its content (`~/Library/Caches/goelevenlabs`), so changing levels, cue positions or mix settings re-uses audio already generated. Pass `fresh: true` for a new take.
 - **Mixing is fast:** a 60 s mix with ducking, loudness measurement and limiting takes about 0.11 s.
-- **Long scripts** are split into blocks of 1,900 characters or fewer. With `eleven_v3`, which doesn't accept continuity hints, those blocks render in parallel.
+- **Long scripts** are split into blocks of 1,900 characters or fewer. When the model accepts continuity hints the blocks are linked so the delivery flows from one to the next; when it rejects them (as `eleven_v3` does), goelevenlabs notices and renders the blocks in parallel instead.
 - **Lean context:** the tool list costs about 6k tokens per session. Results come back as compact JSON with no duplicate structured copy. `search_voices` returns name, ID, category and labels (pass `details: true` for descriptions). Scene results return line timings; the full timeline is in `.cues.json`. The full script guide is available as the `scene_script_guide` prompt.
 - **API calls** reuse HTTP/2 connections, retry with backoff on 429/5xx (honouring `Retry-After`), and run at most 4 at a time (`max_concurrency`).
 - **MP3 encoding** uses ffmpeg/LAME (VBR V2) when it is installed, and otherwise a built-in pure-Go encoder (128k CBR). WAV output is always pure Go.
