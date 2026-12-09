@@ -33,7 +33,9 @@ var mimeByExt = map[string]string{
 	".mp3": "audio/mpeg", ".wav": "audio/wav", ".m4a": "audio/mp4", ".aac": "audio/aac",
 	".flac": "audio/flac", ".ogg": "audio/ogg", ".opus": "audio/opus", ".aiff": "audio/aiff", ".aif": "audio/aiff",
 	".webm": "video/webm", ".mp4": "video/mp4", ".mov": "video/quicktime", ".mkv": "video/x-matroska",
-	".txt": "text/plain",
+	".txt": "text/plain", ".md": "text/markdown", ".html": "text/html", ".htm": "text/html",
+	".pdf": "application/pdf", ".epub": "application/epub+zip",
+	".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
 }
 
 // CheckUpload validates a local file for upload and returns its absolute path and size.
