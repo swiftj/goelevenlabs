@@ -82,12 +82,17 @@ speaker-labelled .md transcript and .srt; align_transcript times known text agai
 plan_music drafts a sectioned composition plan to pass to generate_music; separate_stems and
 score_video (music for a video) are billed and need confirm:true.
 
+Speech uses Eleven v4 by default (audio tags like [whispers] work); pass model for eleven_v4_turbo,
+eleven_v3, eleven_multilingual_v2 or eleven_flash_v2_5. dub translates a video or recording into
+other languages; clone_voice makes an Instant Voice Clone from recordings; studio builds long-form
+audiobook and podcast projects; history lists, downloads or deletes past generations.
+
 Prefer these tools over the hosted ElevenLabs connector for generation and local files; that
 connector is for ElevenLabs Flows (canvas) and the Agents platform.`
 
 // renderDesc is the compact syntax reference sent with the tool list; the full
 // guide is the scene_script_guide prompt.
-const renderDesc = `Render a script into ONE mixed audio file: multi-voice dialogue (eleven_v3) + music that ducks under speech + ambience + SFX, normalised to -16 LUFS, with .srt and .cues.json. Cached by content; dry_run first for big scenes.
+const renderDesc = `Render a script into ONE mixed audio file: multi-voice dialogue (Eleven v4 by default; set model for another) + music that ducks under speech + ambience + SFX, normalised to -16 LUFS, with .srt and .cues.json. Cached by content; dry_run first for big scenes.
 Script: "NAME: text" lines ([whispers] etc. tags allowed); untagged lines continue the speaker. Tags on own lines, placed where they appear:
 {sfx: prompt|file=PATH | -6dB | pan=-0.5 | 2s | at=+0.4}  {music: prompt | -15dB | fade=3}  {music: stop}  {ambience: prompt | -24dB}  {pause: 1.5}
 {voicefx: NAME|all | env=hall | filter=phone | noise=cafe | distance=0-1 | send=0-1 | pan=-1..1}  {voicefx: NAME | none}
@@ -110,7 +115,7 @@ SZASS TAM: [whispers] Then kneel.
 {music: stop}
 
 - "NAME: text" is a line. Untagged lines continue the previous speaker. "#" comments.
-- eleven_v3 audio tags inside text: [whispers] [shouts] [laughs] [sighs] [sarcastic] [excited] [crying] [pause] …
+- audio tags (Eleven v4 and v3) inside text: [whispers] [shouts] [laughs] [sighs] [sarcastic] [excited] [crying] [pause] …
 - Tags sit where they appear in the script (between lines). Options after "|":
   -6dB (gain), fade=3 / fadein= / fadeout=, pan=-1..1, 2s or dur=2 (sfx length), influence=0.7,
   at=+0.4 (nudge) or at=line:3 / at=after:3 / at=12.5 (absolute), vocals (music), duck / noduck, model=…
@@ -146,7 +151,7 @@ func (a *App) New() *mcp.Server {
 		Filename         string                    `json:"filename,omitempty"`
 		OutputDir        string                    `json:"output_dir,omitempty"`
 		Format           string                    `json:"format,omitempty"`
-		Model            string                    `json:"model,omitempty"`
+		Model            string                    `json:"model,omitempty" jsonschema:"eleven_v4 (default; most expressive; audio tags) | eleven_v4_turbo (faster; audio tags) | eleven_v3 (audio tags) | eleven_v3_conversational | eleven_multilingual_v2 (steady narration; no tags) | eleven_flash_v2_5 (lowest latency; no tags)"`
 		Stability        *float64                  `json:"stability,omitempty"`
 		VoiceEffects     *eleven.Effects           `json:"voice_effects,omitempty"`
 		CharacterEffects map[string]eleven.Effects `json:"character_effects,omitempty" jsonschema:"speaker -> voice effects"`
@@ -174,14 +179,14 @@ func (a *App) New() *mcp.Server {
 		DurationSec     float64  `json:"duration_sec,omitempty" jsonschema:"0.5-30; omit to let the model decide"`
 		Loop            bool     `json:"loop,omitempty" jsonschema:"seamlessly loopable (ambience)"`
 		PromptInfluence *float64 `json:"prompt_influence,omitempty"`
-		Model           string   `json:"model,omitempty"`
+		Model           string   `json:"model,omitempty" jsonschema:"eleven_text_to_sound_v3 (default, newest) | eleven_text_to_sound_v2"`
 		Filename        string   `json:"filename,omitempty"`
 		OutputDir       string   `json:"output_dir,omitempty"`
 		Fresh           bool     `json:"fresh,omitempty"`
 	}
 	addTool(s, &mcp.Tool{Name: "generate_sound_effect", Description: "Generate one sound effect (or a seamless loop) and save it as MP3."},
 		func(ctx context.Context, _ *mcp.CallToolRequest, in sfxIn) (*mcp.CallToolResult, *FileOut, error) {
-			r := eleven.SFXRequest{Text: in.Prompt, Loop: in.Loop, PromptInfluence: in.PromptInfluence, ModelID: in.Model}
+			r := eleven.SFXRequest{Text: in.Prompt, Loop: in.Loop, PromptInfluence: in.PromptInfluence, ModelID: def(in.Model, eleven.DefaultSFXModel)}
 			if in.DurationSec > 0 {
 				d := math.Min(30, math.Max(0.5, in.DurationSec))
 				r.DurationSeconds = &d
@@ -550,7 +555,7 @@ func (a *App) New() *mcp.Server {
 		Action        string            `json:"action" jsonschema:"list | set | remove | sync | preview"`
 		Term          string            `json:"term,omitempty" jsonschema:"word or phrase as written, e.g. Szass Tam"`
 		Alias         string            `json:"alias,omitempty" jsonschema:"respelling; works with every model"`
-		IPA           string            `json:"ipa,omitempty" jsonschema:"IPA phonemes (eleven_v3/v4/flash_v2 only)"`
+		IPA           string            `json:"ipa,omitempty" jsonschema:"IPA phonemes (eleven_v4/v4_turbo/v3/flash_v2 only)"`
 		CMU           string            `json:"cmu,omitempty" jsonschema:"CMU Arpabet"`
 		CaseSensitive bool              `json:"case_sensitive,omitempty"`
 		Group         string            `json:"group,omitempty" jsonschema:"campaign/project grouping; also filters list"`
@@ -559,7 +564,7 @@ func (a *App) New() *mcp.Server {
 		Terms         []string          `json:"terms,omitempty" jsonschema:"bulk remove"`
 		Text          string            `json:"text,omitempty" jsonschema:"preview sentence (default: term)"`
 		Voice         string            `json:"voice,omitempty" jsonschema:"preview speaker or voice_id"`
-		Model         string            `json:"model,omitempty" jsonschema:"preview model (default eleven_v3)"`
+		Model         string            `json:"model,omitempty" jsonschema:"preview model (default eleven_v4)"`
 		Play          bool              `json:"play,omitempty" jsonschema:"preview: play it on the Mac's speakers"`
 	}
 	type pronOut struct {
@@ -572,7 +577,7 @@ func (a *App) New() *mcp.Server {
 	}
 	addTool(s, &mcp.Tool{Name: "manage_pronunciation", Description: "Pronunciation lexicon applied to every render so names are always said the same way (Szass Tam, Thay, Pyarados…). " +
 		"Alias rules (respellings) are applied locally and work with every model; IPA/CMU phoneme rules sync to an ElevenLabs pronunciation dictionary " +
-		"(needs the API key's Pronunciation Dictionaries permission = Write) and work with eleven_v3/v4/flash_v2. preview speaks a term or sentence so you can check it."},
+		"(needs the API key's Pronunciation Dictionaries permission = Write) and work with eleven_v4, eleven_v4_turbo, eleven_v3 and eleven_flash_v2. preview speaks a term or sentence so you can check it."},
 		func(ctx context.Context, req *mcp.CallToolRequest, in pronIn) (*mcp.CallToolResult, *pronOut, error) {
 			switch strings.ToLower(in.Action) {
 			case "", "list":

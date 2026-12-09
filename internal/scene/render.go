@@ -31,7 +31,7 @@ type Spec struct {
 	Ambience []Cue             `json:"ambience,omitempty"`
 	SFX      []Cue             `json:"sfx,omitempty"`
 
-	Model            string                    `json:"model,omitempty" jsonschema:"default eleven_v3"`
+	Model            string                    `json:"model,omitempty" jsonschema:"eleven_v4 (default; most expressive; audio tags) | eleven_v4_turbo (faster; audio tags) | eleven_v3 (audio tags) | eleven_v3_conversational | eleven_multilingual_v2 (steady narration; no tags) | eleven_flash_v2_5 (lowest latency; no tags)"`
 	Language         string                    `json:"language,omitempty" jsonschema:"ISO 639-1"`
 	Stability        *float64                  `json:"stability,omitempty" jsonschema:"0-1"`
 	Seed             *int64                    `json:"seed,omitempty"`
@@ -130,6 +130,10 @@ var noContinuity sync.Map
 
 func init() { noContinuity.Store("eleven_v3", true) }
 
+// DefaultSpeechModel is the dialogue model used when a request names none. ElevenLabs
+// recommends Eleven v4; it takes the same audio tags as v3.
+const DefaultSpeechModel = "eleven_v4"
+
 var tagStrip = regexp.MustCompile(`\[[^\]]*\]`)
 var voiceIDRe = regexp.MustCompile(`^[A-Za-z0-9]{20}$`)
 
@@ -168,7 +172,7 @@ func Render(ctx context.Context, env Env, sp Spec) (*Result, error) {
 		return nil, err
 	}
 	res := &Result{Cast: cast, Lines: len(lines), Requests: map[string]int{}}
-	model := def(sp.Model, "eleven_v3")
+	model := def(sp.Model, DefaultSpeechModel)
 
 	// ---- pronunciation: aliases rewrite the text locally; phonemes go via a dictionary
 	var aliaser *Aliaser
@@ -596,7 +600,7 @@ func loadOrGenSFX(ctx context.Context, env Env, c Cue, loop, cache bool) (*audio
 	if c.Prompt == "" {
 		return nil, false, errors.New("cue needs a prompt or a file")
 	}
-	req := eleven.SFXRequest{Text: c.Prompt, Loop: loop, PromptInfluence: c.PromptInfluence, ModelID: c.Model}
+	req := eleven.SFXRequest{Text: c.Prompt, Loop: loop, PromptInfluence: c.PromptInfluence, ModelID: def(c.Model, eleven.DefaultSFXModel)}
 	if c.DurationSec > 0 {
 		d := math.Min(30, math.Max(0.5, c.DurationSec))
 		req.DurationSeconds = &d
@@ -616,6 +620,7 @@ func resolveVoices(ctx context.Context, env Env, voices map[string]string, lines
 		lc[strings.ToLower(strings.TrimSpace(k))] = v
 	}
 	var missing []string
+	want := map[string]string{} // speaker -> name to find in the voice library
 	for _, l := range lines {
 		if l.VoiceID != "" || l.Speaker == "" {
 			if l.VoiceID == "" {
@@ -629,7 +634,16 @@ func resolveVoices(ctx context.Context, env Env, voices map[string]string, lines
 		k := strings.ToLower(l.Speaker)
 		switch {
 		case lc[k] != "":
-			out[l.Speaker] = lc[k]
+			// The value is a voice_id, a cast name or a voice library name.
+			v := strings.TrimSpace(lc[k])
+			if voiceIDRe.MatchString(v) {
+				out[l.Speaker] = v
+			} else if id, ok := castLookup(env, v); ok {
+				out[l.Speaker] = id
+			} else {
+				want[l.Speaker] = v
+				missing = append(missing, l.Speaker)
+			}
 		case env.Cast != nil && func() bool { v, ok := env.Cast.Lookup(l.Speaker); out[l.Speaker] = v; return ok }():
 		case voiceIDRe.MatchString(l.Speaker):
 			out[l.Speaker] = l.Speaker
@@ -648,7 +662,7 @@ func resolveVoices(ctx context.Context, env Env, voices map[string]string, lines
 	}
 	var still []string
 	for _, sp := range missing {
-		k := strings.ToLower(sp)
+		k := strings.ToLower(def(want[sp], sp))
 		found := ""
 		for _, v := range lib {
 			n := strings.ToLower(v.Name)
@@ -667,6 +681,13 @@ func resolveVoices(ctx context.Context, env Env, voices map[string]string, lines
 		return nil, fmt.Errorf("no voice for speaker(s) %s: add them to \"voices\", save them with manage_cast, or use search_voices to find a voice_id", strings.Join(still, ", "))
 	}
 	return out, nil
+}
+
+func castLookup(env Env, name string) (string, bool) {
+	if env.Cast == nil {
+		return "", false
+	}
+	return env.Cast.Lookup(name)
 }
 
 // makeBlocks groups inputs into dialogue requests: break on pauses, size and the 10-voice limit.

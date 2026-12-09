@@ -14,6 +14,9 @@ import (
 // DefaultFormat is requested from every audio endpoint so all assets share one sample rate.
 const DefaultFormat = "mp3_44100_128"
 
+// DefaultSFXModel is the sound-effects model used when a request names none (the newest).
+const DefaultSFXModel = "eleven_text_to_sound_v3"
+
 // DialogueInput is one line of a dialogue request.
 type DialogueInput struct {
 	Text    string `json:"text"`
